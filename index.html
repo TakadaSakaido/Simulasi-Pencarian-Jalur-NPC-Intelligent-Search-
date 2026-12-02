@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pencarian Jalur NPC – UAS Kecerdasan Buatan</title>
+
+  <style>
+    :root {
+      --bg: #f4f5f2;
+      --ink: #1c2024;
+      --mut: #5d6570;
+      --line: #cfd3d8;
+      --pan: #fff;
+      --wall: #2b2f36;
+      --mud: #9b7b57;
+      --start: #2f8f5b;
+      --goal: #c4422f;
+      --visited: rgba(60, 120, 200, 0.35);
+      --path: rgba(232, 163, 23, 0.9);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14171b;
+        --ink: #e7e9ec;
+        --mut: #9aa3ad;
+        --line: #2f353c;
+        --pan: #1c2026;
+        --wall: #0a0c0f;
+        --mud: #7d6246;
+        --visited: rgba(90, 150, 230, 0.4);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.55 system-ui, sans-serif;
+    }
+
+    h1 {
+      margin: 0.2em 0;
+      font-size: 1.35rem;
+    }
+
+    h2 {
+      margin: 0 0 0.5em;
+      font-size: 1.05rem;
+    }
+
+    p,
+    li {
+      max-width: 70ch;
+    }
+
+    .mut {
+      color: var(--mut);
+    }
+
+    section,
+    details {
+      margin: 12px 0;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--pan);
+    }
+
+    .row {
+      display: flex;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      margin: 8px 0;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      color: var(--mut);
+      font-size: 0.85rem;
+    }
+
+    input,
+    select,
+    button {
+      padding: 6px 8px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--bg);
+      color: var(--ink);
+      font: inherit;
+    }
+
+    input[type="number"] {
+      width: 76px;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button.main {
+      border-color: var(--start);
+      background: var(--start);
+      color: #fff;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--path);
+      outline-offset: 1px;
+    }
+
+    #err {
+      min-height: 1.2em;
+      color: var(--goal);
+      font-size: 0.9rem;
+    }
+
+    #grid {
+      display: grid;
+      gap: 1px;
+      max-width: 460px;
+      margin: auto;
+      border: 1px solid var(--line);
+      background: var(--line);
+    }
+
+    .cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 1;
+      background: var(--pan);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .wall {
+      background: var(--wall);
+    }
+
+    .mud {
+      background: var(--mud);
+    }
+
+    .vis {
+      background-image: linear-gradient(var(--visited), var(--visited));
+    }
+
+    .path {
+      background-image: linear-gradient(var(--path), var(--path));
+    }
+
+    .cell.s {
+      background: var(--start);
+    }
+
+    .cell.g {
+      background: var(--goal);
+    }
+
+    .leg {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin-top: 8px;
+      color: var(--mut);
+      font-size: 0.8rem;
+    }
+
+    .leg i {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-right: 4px;
+      border: 1px solid var(--line);
+      vertical-align: -1px;
+    }
+
+    .tw {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th,
+    td {
+      padding: 5px 7px;
+      border: 1px solid var(--line);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    pre {
+      margin: 6px 0;
+      padding: 8px;
+      overflow-x: auto;
+      background: var(--bg);
+      font: 12px/1.5 ui-monospace, monospace;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Simulasi Pencarian Jalur NPC</h1>
+  <p class="mut">
+    Tugas UAS Kecerdasan Buatan, kategori Intelligent Search: A*, BFS, dan Greedy Best-First.
+  </p>
+
+  <details open>
+    <summary>Cara pakai</summary>
+    <ol>
+      <li>Pilih skenario uji, atau klik kotak grid untuk mengubahnya: kosong, dinding, lumpur (biaya 3).</li>
+      <li>Atur titik awal (S) dan tujuan (G), lalu pilih algoritma dan heuristik.</li>
+      <li>Klik Jalankan. Jalur, tabel hasil, dan langkah ekspansi muncul di bawah grid.</li>
+      <li>Pilih “Bandingkan semua” untuk melihat selisih langkah, biaya, dan simpul yang dikunjungi.</li>
+    </ol>
+  </details>
+
+  <section>
+    <h2>Skenario dan input</h2>
+
+    <div class="row">
+      <label>
+        Skenario uji
+        <select id="scen"></select>
+      </label>
+      <label>
+        Ukuran grid
+        <input id="size" type="number" min="10" max="20">
+      </label>
+      <button id="mk">Buat grid kosong</button>
+      <button id="rnd">Acak dinding</button>
+    </div>
+
+    <div class="row">
+      <label>
+        S baris
+        <input id="sr" type="number">
+      </label>
+      <label>
+        S kolom
+        <input id="sc" type="number">
+      </label>
+      <label>
+        G baris
+        <input id="gr" type="number">
+      </label>
+      <label>
+        G kolom
+        <input id="gc" type="number">
+      </label>
+    </div>
+
+    <div class="row">
+      <label>
+        Algoritma
+        <select id="alg">
+          <option value="all">Bandingkan semua</option>
+          <option value="astar">A*</option>
+          <option value="bfs">BFS</option>
+          <option value="greedy">Greedy Best-First</option>
+        </select>
+      </label>
+      <label>
+        Heuristik
+        <select id="heu">
+          <option value="man">Manhattan</option>
+          <option value="euc">Euclidean</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row">
+      <button id="go" class="main">Jalankan</button>
+      <button id="rst">Reset hasil</button>
+    </div>
+
+    <div id="err" role="alert" aria-live="polite"></div>
+  </section>
+
+  <section>
+    <div id="grid"></div>
+    <div class="leg">
+      <span><i style="background:var(--start)"></i>Awal (S)</span>
+      <span><i style="background:var(--goal)"></i>Tujuan (G)</span>
+      <span><i style="background:var(--wall)"></i>Dinding</span>
+      <span><i style="background:var(--mud)"></i>Lumpur (biaya 3)</span>
+      <span><i style="background:var(--visited)"></i>Dikunjungi</span>
+      <span><i style="background:var(--path)"></i>Jalur</span>
+    </div>
+  </section>
+
+  <section id="out" hidden>
+    <h2>Hasil</h2>
+    <div class="row">
+      <label>
+        Tampilkan di grid
+        <select id="view"></select>
+      </label>
+    </div>
+    <div class="tw">
+      <table id="tbl"></table>
+    </div>
+    <p id="sum"></p>
+    <p id="info" class="mut"></p>
+    <pre id="log"></pre>
+  </section>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const NAMA = {
+      astar: "A*",
+      bfs: "BFS",
+      greedy: "Greedy Best-First"
+    };
+
+    const INFO = {
+      astar:
+        "A* memilih simpul dengan f = g + h terkecil. g adalah biaya dari S, h adalah perkiraan jarak ke G. Hasilnya optimal selama h tidak melebihi biaya sebenarnya.",
+      bfs:
+        "BFS menyebar lapis demi lapis dari S dengan antrean FIFO. Langkahnya paling sedikit, tetapi biaya medan tidak diperhitungkan dan banyak simpul dikunjungi.",
+      greedy:
+        "Greedy Best-First hanya melihat h. Biasanya cepat, tetapi jalurnya tidak dijamin terbaik."
+    };
+
+    const SCEN = [
+      [
+        "1. Lahan kosong",
+        ["S.........", "..........", "..........", "..........", "..........", "..........", "..........", "..........", "..........", ".........G"]
+      ],
+      [
+        "2. Tembok dengan celah",
+        ["S...#....G", "....#.....", "....#.....", "....#.....", "....#.....", "....#.....", "....#.....", "....#.....", "....#.....", ".........."]
+      ],
+      [
+        "3. Labirin",
+        ["S.#.......", ".##.####..", "....#.....", ".####.##..", "......#...", ".####.#.#.", ".#....#.#.", ".#.####.#.", ".#......#G", "...#####.."]
+      ],
+      [
+        "4. Medan lumpur",
+        ["..........", "..........", "..........", "..........", "...~~~~...", "S..~~~~..G", "...~~~~...", "..........", "..........", ".........."]
+      ],
+      [
+        "5. Tujuan terkurung",
+        ["S.........", "..........", "..........", "..........", "..........", "......###.", "......#G#.", "......###.", "..........", ".........."]
+      ]
+    ];
+
+    const DIRS = [
+      [-1, 0],
+      [0, 1],
+      [1, 0],
+      [0, -1]
+    ];
+
+    // 0: kosong, 1: dinding, 2: lumpur
+    const COST = [1, 0, 3];
+
+    let N = 10;
+    let grid = [];
+    let S = [0, 0];
+    let G = [9, 9];
+    let R = [];
+
+    const h = (p) => {
+      const dx = Math.abs(p[0] - G[0]);
+      const dy = Math.abs(p[1] - G[1]);
+
+      return $("heu").value === "euc"
+        ? Math.hypot(dx, dy)
+        : dx + dy;
+    };
+
+    // Modul inti AI: satu fungsi pencarian untuk tiga strategi
+    function search(alg) {
+      const startTime = performance.now();
+      const key = (p) => p[0] * N + p[1];
+
+      const g = new Map([[key(S), 0]]);
+      const parent = new Map();
+      const done = new Set();
+      const order = [];
+      const log = [];
+      const open = [S];
+      let found = false;
+
+      const getScore = (p) => {
+        if (alg === "greedy") {
+          return h(p);
+        }
+
+        return g.get(key(p)) + h(p);
+      };
+
+      while (open.length) {
+        let index = 0;
+
+        if (alg !== "bfs") {
+          for (let i = 1; i < open.length; i++) {
+            const candidateScore = getScore(open[i]);
+            const currentScore = getScore(open[index]);
+
+            if (
+              candidateScore < currentScore ||
+              (
+                candidateScore === currentScore &&
+                h(open[i]) < h(open[index])
+              )
+            ) {
+              index = i;
+            }
+          }
+        }
+
+        const p = open.splice(index, 1)[0];
+        const pKey = key(p);
+
+        if (done.has(pKey)) {
+          continue;
+        }
+
+        done.add(pKey);
+        order.push(p);
+
+        if (log.length < 12) {
+          const cost = g.get(pKey);
+          const details = alg === "bfs"
+            ? ""
+            : ` h=${h(p).toFixed(1)} f=${(cost + h(p)).toFixed(1)}`;
+
+          log.push(`Ekspansi (${p}) g=${cost}${details}`);
+        }
+
+        if (pKey === key(G)) {
+          found = true;
+          break;
+        }
+
+        for (const [rowOffset, columnOffset] of DIRS) {
+          const q = [p[0] + rowOffset, p[1] + columnOffset];
+
+          if (
+            q[0] < 0 ||
+            q[1] < 0 ||
+            q[0] >= N ||
+            q[1] >= N ||
+            grid[q[0]][q[1]] === 1
+          ) {
+            continue;
+          }
+
+          const qKey = key(q);
+          const nextCost = g.get(pKey) + COST[grid[q[0]][q[1]]];
+          const hasBetterCost = g.has(qKey) &&
+            (alg !== "astar" || nextCost >= g.get(qKey));
+
+          if (done.has(qKey) || hasBetterCost) {
+            continue;
+          }
+
+          g.set(qKey, nextCost);
+          parent.set(qKey, pKey);
+          open.push(q);
+        }
+      }
+
+      const path = [];
+
+      if (found) {
+        for (let currentKey = key(G); currentKey !== undefined; currentKey = parent.get(currentKey)) {
+          path.unshift([Math.floor(currentKey / N), currentKey % N]);
+        }
+      }
+
+      return {
+        alg,
+        found,
+        path,
+        order,
+        log,
+        cost: found ? g.get(key(G)) : null,
+        steps: found ? path.length - 1 : null,
+        ms: performance.now() - startTime
+      };
+    }
+
+    function readInput() {
+      const errors = [];
+      const getNumber = (id) => Number($(id).value);
+      const isInGrid = (value) =>
+        Number.isInteger(value) && value >= 0 && value < N;
+
+      const start = [getNumber("sr"), getNumber("sc")];
+      const goal = [getNumber("gr"), getNumber("gc")];
+
+      if (["sr", "sc", "gr", "gc"].some((id) => $(id).value === "")) {
+        errors.push("Isi semua kolom titik awal dan tujuan.");
+      } else if (
+        !isInGrid(start[0]) ||
+        !isInGrid(start[1]) ||
+        !isInGrid(goal[0]) ||
+        !isInGrid(goal[1])
+      ) {
+        errors.push(
+          `Titik awal dan tujuan harus bilangan bulat 0 sampai ${N - 1}.`
+        );
+      } else {
+        if (start[0] === goal[0] && start[1] === goal[1]) {
+          errors.push("Titik awal dan tujuan tidak boleh sama.");
+        }
+
+        if (
+          grid[start[0]][start[1]] === 1 ||
+          grid[goal[0]][goal[1]] === 1
+        ) {
+          errors.push("Titik awal atau tujuan berada di dinding.");
+        }
+      }
+
+      if (errors.length) {
+        $("err").textContent = errors.join(" ");
+        return false;
+      }
+
+      $("err").textContent = "";
+      S = start;
+      G = goal;
+      return true;
+    }
+
+    function draw(result) {
+      const gridElement = $("grid");
+
+      gridElement.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+      gridElement.innerHTML = "";
+
+      const visited = new Set(
+        result
+          ? result.order.map((p) => p[0] * N + p[1])
+          : []
+      );
+      const path = new Set(
+        result
+          ? result.path.map((p) => p[0] * N + p[1])
+          : []
+      );
+
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const cell = document.createElement("div");
+          const cellKey = y * N + x;
+          const terrainClass =
+            grid[y][x] === 1
+              ? " wall"
+              : grid[y][x] === 2
+                ? " mud"
+                : "";
+
+          cell.className =
+            `cell${terrainClass}` +
+            (visited.has(cellKey) ? " vis" : "") +
+            (path.has(cellKey) ? " path" : "");
+
+          if (y === S[0] && x === S[1]) {
+            cell.classList.add("s");
+            cell.textContent = "S";
+          } else if (y === G[0] && x === G[1]) {
+            cell.classList.add("g");
+            cell.textContent = "G";
+          } else {
+            cell.onclick = () => {
+              grid[y][x] = (grid[y][x] + 1) % 3;
+              clearResult();
+            };
+          }
+
+          gridElement.appendChild(cell);
+        }
+      }
+    }
+
+    function show(index) {
+      const result = R[index];
+
+      draw(result);
+      $("out").hidden = false;
+      $("tbl").innerHTML =
+        "<tr>" +
+          "<th>Algoritma</th>" +
+          "<th>Status</th>" +
+          "<th>Langkah</th>" +
+          "<th>Biaya</th>" +
+          "<th>Dikunjungi</th>" +
+          "<th>Waktu (ms)</th>" +
+        "</tr>" +
+        R.map((item) =>
+          "<tr>" +
+            `<td>${NAMA[item.alg]}</td>` +
+            `<td>${item.found ? "Jalur ditemukan" : "Tidak ada jalur"}</td>` +
+            `<td>${item.steps ?? "-"}</td>` +
+            `<td>${item.cost ?? "-"}</td>` +
+            `<td>${item.order.length}</td>` +
+            `<td>${item.ms.toFixed(2)}</td>` +
+          "</tr>"
+        ).join("");
+
+      const successfulResults = R.filter((item) => item.found);
+      let summary = "";
+
+      if (!successfulResults.length) {
+        summary =
+          "Tidak ada jalur dari S ke G. " +
+          "Semua simpul yang dapat dijangkau sudah diperiksa.";
+      } else if (R.length > 1) {
+        const lowestCost = Math.min(
+          ...successfulResults.map((item) => item.cost)
+        );
+        const fewestVisited = Math.min(
+          ...successfulResults.map((item) => item.order.length)
+        );
+        const lowestCostNames = successfulResults
+          .filter((item) => item.cost === lowestCost)
+          .map((item) => NAMA[item.alg])
+          .join(", ");
+        const fewestVisitedNames = successfulResults
+          .filter((item) => item.order.length === fewestVisited)
+          .map((item) => NAMA[item.alg])
+          .join(", ");
+
+        summary =
+          `Biaya terendah ${lowestCost}: ${lowestCostNames}. ` +
+          `Simpul paling sedikit dikunjungi (${fewestVisited}): ` +
+          `${fewestVisitedNames}.`;
+      }
+
+      $("sum").textContent = summary;
+      $("info").textContent = INFO[result.alg];
+      $("log").textContent =
+        `12 langkah ekspansi pertama (${NAMA[result.alg]}):\n` +
+        result.log.join("\n");
+    }
+
+    function run() {
+      if (!readInput()) {
+        return;
+      }
+
+      const selectedAlgorithm = $("alg").value;
+      const algorithms = selectedAlgorithm === "all"
+        ? ["astar", "bfs", "greedy"]
+        : [selectedAlgorithm];
+
+      R = algorithms.map(search);
+      $("view").innerHTML = "";
+
+      R.forEach((result, index) => {
+        $("view").add(new Option(NAMA[result.alg], index));
+      });
+
+      show(0);
+    }
+
+    function clearResult() {
+      R = [];
+      $("out").hidden = true;
+      $("err").textContent = "";
+      draw(null);
+    }
+
+    function syncInput() {
+      $("size").value = N;
+      $("sr").value = S[0];
+      $("sc").value = S[1];
+      $("gr").value = G[0];
+      $("gc").value = G[1];
+    }
+
+    function loadScenario(index) {
+      const scenario = SCEN[index][1];
+
+      N = scenario.length;
+      grid = scenario.map((row, y) =>
+        [...row].map((cell, x) => {
+          if (cell === "S") {
+            S = [y, x];
+          }
+          if (cell === "G") {
+            G = [y, x];
+          }
+          if (cell === "#") {
+            return 1;
+          }
+          if (cell === "~") {
+            return 2;
+          }
+          return 0;
+        })
+      );
+
+      syncInput();
+      clearResult();
+    }
+
+    SCEN.forEach((scenario, index) => {
+      $("scen").add(new Option(scenario[0], index));
+    });
+
+    $("scen").onchange = () => {
+      loadScenario(Number($("scen").value));
+    };
+
+    $("mk").onclick = () => {
+      const size = Number($("size").value);
+
+      if (!Number.isInteger(size) || size < 10 || size > 20) {
+        $("err").textContent =
+          "Ukuran grid harus bilangan bulat 10 sampai 20.";
+        return;
+      }
+
+      N = size;
+      grid = Array.from({ length: size }, () => Array(size).fill(0));
+      S = [0, 0];
+      G = [size - 1, size - 1];
+      syncInput();
+      clearResult();
+    };
+
+    $("rnd").onclick = () => {
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const isStart = y === S[0] && x === S[1];
+          const isGoal = y === G[0] && x === G[1];
+          grid[y][x] = Math.random() < 0.25 && !isStart && !isGoal ? 1 : 0;
+        }
+      }
+
+      clearResult();
+    };
+
+    ["sr", "sc", "gr", "gc"].forEach((id) => {
+      $(id).onchange = () => {
+        if (readInput()) {
+          clearResult();
+        }
+      };
+    });
+
+    $("go").onclick = run;
+    $("rst").onclick = clearResult;
+    $("view").onchange = () => {
+      show(Number($("view").value));
+    };
+
+    loadScenario(0);
+  </script>
+</body>
+</html>
